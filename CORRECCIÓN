@@ -1,0 +1,88 @@
+"""
+Mapa estroboscópico del péndulo simple forzado sin amortiguamiento.
+
+    theta'' + (g/l) sin(theta) = (F0/(m l)) cos(omega t)
+
+Parámetros (Actividad 3, Ejercicio 3): m*l = 1, g/l = 1, F0 = 0.01, omega = 2/pi.
+Se integra con Runge-Kutta de 4.º orden y se registra el estado (theta, theta')
+en los instantes t_n = n*T, con T = 2*pi/omega (período de la fuerza externa).
+
+Uso:   python mapa_estroboscopico_pendulo.py
+Salida: Mapa_Estroboscopico_Pendulo.png y .pdf en la carpeta actual.
+"""
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")          # permite correr sin ventana gráfica
+import matplotlib.pyplot as plt
+
+# ----------------------------------------------------------------------------
+# Parámetros del sistema
+# ----------------------------------------------------------------------------
+g_l = 1.0            # g/l
+ml = 1.0             # m*l
+F0 = 0.01            # amplitud de la fuerza externa
+om = 2.0 / np.pi     # frecuencia angular del forzamiento
+T = 2.0 * np.pi / om  # período del forzamiento (= pi^2)
+
+# ----------------------------------------------------------------------------
+# Parámetros numéricos
+# ----------------------------------------------------------------------------
+n_periodos = 1000        # puntos estroboscópicos por condición inicial
+pasos_por_periodo = 100  # pasos RK4 por período
+dt = T / pasos_por_periodo
+
+
+def dyn(t, y):
+    """Campo vectorial. y tiene forma (2, N): fila 0 = theta, fila 1 = theta'."""
+    theta, v = y
+    return np.array([v, -g_l * np.sin(theta) + (F0 / ml) * np.cos(om * t)])
+
+
+def rk4(f, t, y, h):
+    k1 = f(t, y)
+    k2 = f(t + h / 2, y + h * k1 / 2)
+    k3 = f(t + h / 2, y + h * k2 / 2)
+    k4 = f(t + h, y + h * k3)
+    return y + h * (k1 + 2 * k2 + 2 * k3 + k4) / 6
+
+
+# ----------------------------------------------------------------------------
+# Condiciones iniciales: malla en (theta0, v0)
+# ----------------------------------------------------------------------------
+th0 = np.linspace(-np.pi, np.pi, 31)
+v0 = np.linspace(-2.2, 2.2, 15)
+TH, V = np.meshgrid(th0, v0)
+y = np.array([TH.ravel(), V.ravel()])      # (2, N)
+N = y.shape[1]
+
+puntos = np.empty((n_periodos, 2, N))
+t = 0.0
+print(f"Integrando {N} condiciones iniciales durante {n_periodos} períodos...")
+for n in range(n_periodos):
+    # muestreo estroboscópico exacto: t = n*T
+    puntos[n, 0] = (y[0] + np.pi) % (2 * np.pi) - np.pi   # theta en [-pi, pi)
+    puntos[n, 1] = y[1]
+    for _ in range(pasos_por_periodo):
+        y = rk4(dyn, t, y, dt)
+        t += dt
+
+# ----------------------------------------------------------------------------
+# Gráfico
+# ----------------------------------------------------------------------------
+fig, ax = plt.subplots(figsize=(8, 6))
+colores = plt.cm.gist_rainbow(np.linspace(0, 1, N))
+rng = np.random.default_rng(1)
+rng.shuffle(colores)
+for j in range(N):
+    ax.plot(puntos[:, 0, j], puntos[:, 1, j], ".", ms=1.2, color=colores[j])
+
+ax.set_xlim(-np.pi, np.pi)
+ax.set_ylim(-2.5, 2.5)
+ax.set_xlabel(r"$\theta$ (rad)", fontsize=14)
+ax.set_ylabel(r"$\dot{\theta}$ (rad/s)", fontsize=14)
+ax.set_title(r"Mapa estroboscópico del péndulo forzado "
+             r"($F_0=0.01$, $\omega=2/\pi$)", fontsize=13)
+plt.tight_layout()
+plt.savefig("Mapa_Estroboscopico_Pendulo.png", dpi=200)
+plt.savefig("Mapa_Estroboscopico_Pendulo.pdf")
+print("Listo: Mapa_Estroboscopico_Pendulo.png / .pdf")
